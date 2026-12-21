@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   clearStoredToken,
   createAccount,
@@ -167,9 +167,27 @@ function DeleteUserModal({ userId, onCancel, onDeleted }) {
   const [password, setPassword] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [holdingDelete, setHoldingDelete] = useState(false);
+  const deleteHoldTimer = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (deleteHoldTimer.current) {
+        clearTimeout(deleteHoldTimer.current);
+      }
+    };
+  }, []);
+
+  function cancelDeleteHold() {
+    if (deleteHoldTimer.current) {
+      clearTimeout(deleteHoldTimer.current);
+      deleteHoldTimer.current = null;
+    }
+    setHoldingDelete(false);
+  }
 
   async function handleConfirm(e) {
-    e.preventDefault();
+    e?.preventDefault();
     setDeleteError('');
     setSubmitting(true);
     try {
@@ -180,6 +198,16 @@ function DeleteUserModal({ userId, onCancel, onDeleted }) {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function startDeleteHold() {
+    if (submitting || !password) return;
+    setHoldingDelete(true);
+    deleteHoldTimer.current = setTimeout(() => {
+      deleteHoldTimer.current = null;
+      setHoldingDelete(false);
+      handleConfirm();
+    }, 900);
   }
 
   return (
@@ -198,7 +226,7 @@ function DeleteUserModal({ userId, onCancel, onDeleted }) {
           </div>
         )}
 
-        <form onSubmit={handleConfirm} style={{ marginTop: 16 }}>
+        <form onSubmit={(e) => e.preventDefault()} style={{ marginTop: 16 }}>
           <div className="field">
             <label htmlFor="delete-user-password">Confirm Password</label>
             <input
@@ -216,8 +244,32 @@ function DeleteUserModal({ userId, onCancel, onDeleted }) {
             <button type="button" className="btn-secondary" onClick={onCancel} disabled={submitting}>
               Cancel
             </button>
-            <button type="submit" className="btn-danger" disabled={submitting}>
-              {submitting ? 'Deleting...' : 'Delete User ID'}
+            <button
+              type="button"
+              className={`btn-outline-danger hold-delete${holdingDelete ? ' is-holding' : ''}`}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                startDeleteHold();
+              }}
+              onPointerUp={cancelDeleteHold}
+              onPointerLeave={cancelDeleteHold}
+              onPointerCancel={cancelDeleteHold}
+              onContextMenu={(e) => e.preventDefault()}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+                  e.preventDefault();
+                  startDeleteHold();
+                }
+              }}
+              onKeyUp={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  cancelDeleteHold();
+                }
+              }}
+              disabled={submitting}
+            >
+              {submitting ? 'Deleting...' : 'Confirm'}
             </button>
           </div>
         </form>
@@ -246,8 +298,9 @@ export default function App() {
   const [debitDescription, setDebitDescription] = useState('');
 
   const [newAccountName, setNewAccountName] = useState('');
-  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
+  const [holdingDeleteAccount, setHoldingDeleteAccount] = useState(false);
   const [showDeleteUserModal, setShowDeleteUserModal] = useState(false);
+  const deleteAccountHoldTimer = useRef(null);
 
   const resetLedgerState = useCallback(() => {
     setAccounts([]);
@@ -261,8 +314,12 @@ export default function App() {
     setDebitAmount('');
     setDebitDescription('');
     setNewAccountName('');
-    setConfirmDeleteAccount(false);
+    setHoldingDeleteAccount(false);
     setShowDeleteUserModal(false);
+    if (deleteAccountHoldTimer.current) {
+      clearTimeout(deleteAccountHoldTimer.current);
+      deleteAccountHoldTimer.current = null;
+    }
   }, []);
 
   const handleApiError = useCallback(
@@ -360,7 +417,7 @@ export default function App() {
   async function handleSelectAccount(e) {
     const id = Number(e.target.value);
     setSelectedAccountId(id);
-    setConfirmDeleteAccount(false);
+    cancelDeleteAccountHold();
     setError('');
     setNotice('');
     try {
@@ -447,8 +504,41 @@ export default function App() {
     }
   }
 
+  function cancelDeleteAccountHold() {
+    if (deleteAccountHoldTimer.current) {
+      clearTimeout(deleteAccountHoldTimer.current);
+      deleteAccountHoldTimer.current = null;
+    }
+    setHoldingDeleteAccount(false);
+  }
+
+  function startDeleteAccountHold() {
+    if (!selectedAccountId || submitting || loading) return;
+    setHoldingDeleteAccount(true);
+    deleteAccountHoldTimer.current = setTimeout(() => {
+      deleteAccountHoldTimer.current = null;
+      setHoldingDeleteAccount(false);
+      handleDeleteSelectedAccount();
+    }, 900);
+  }
+
+  function handleDeleteHoldKeyDown(e) {
+    if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+      e.preventDefault();
+      startDeleteAccountHold();
+    }
+  }
+
+  function handleDeleteHoldKeyUp(e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      cancelDeleteAccountHold();
+    }
+  }
+
   async function handleDeleteSelectedAccount() {
     if (!selectedAccountId) return;
+    cancelDeleteAccountHold();
     setSubmitting(true);
     setError('');
     setNotice('');
@@ -456,7 +546,6 @@ export default function App() {
       const deleted = await deleteAccount(selectedAccountId);
       const { accounts: remaining } = await fetchAccounts();
       setAccounts(remaining);
-      setConfirmDeleteAccount(false);
       if (remaining.length > 0) {
         const nextId = remaining[0].id;
         setSelectedAccountId(nextId);
@@ -583,35 +672,24 @@ export default function App() {
           >
             Refresh
           </button>
-          {account && !confirmDeleteAccount && (
+          {account && (
             <button
               type="button"
-              className="btn-outline-danger"
-              onClick={() => setConfirmDeleteAccount(true)}
+              className={`btn-outline-danger hold-delete${holdingDeleteAccount ? ' is-holding' : ''}`}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                startDeleteAccountHold();
+              }}
+              onPointerUp={cancelDeleteAccountHold}
+              onPointerLeave={cancelDeleteAccountHold}
+              onPointerCancel={cancelDeleteAccountHold}
+              onKeyDown={handleDeleteHoldKeyDown}
+              onKeyUp={handleDeleteHoldKeyUp}
+              onContextMenu={(e) => e.preventDefault()}
               disabled={submitting || loading}
             >
               Delete Account
             </button>
-          )}
-          {account && confirmDeleteAccount && (
-            <div className="inline-confirm">
-              <button
-                type="button"
-                className="btn-danger"
-                onClick={handleDeleteSelectedAccount}
-                disabled={submitting}
-              >
-                Confirm Delete
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setConfirmDeleteAccount(false)}
-                disabled={submitting}
-              >
-                Cancel
-              </button>
-            </div>
           )}
         </div>
       </section>
@@ -644,7 +722,7 @@ export default function App() {
               disabled={submitting}
             />
           </div>
-          <button type="submit" className="btn-primary" disabled={submitting || !account}>
+          <button type="submit" className="btn-credit" disabled={submitting || !account}>
             Credit
           </button>
         </form>
