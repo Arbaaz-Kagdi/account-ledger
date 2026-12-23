@@ -73,7 +73,7 @@ export function createApp(db) {
   });
 
   app.post('/api/accounts', requireAuth, async (req, res) => {
-    const account = await service.createAccount(req.user.id, req.body?.name);
+    const account = await service.createAccount(req.user.id, req.body?.name, req.body?.currency);
     res.status(201).json({ account });
   });
 

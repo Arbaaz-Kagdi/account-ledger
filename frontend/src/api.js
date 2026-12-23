@@ -86,10 +86,10 @@ export function fetchAccounts() {
   return request('/accounts');
 }
 
-export function createAccount(name) {
+export function createAccount(name, currency = 'USD') {
   return request('/accounts', {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, currency }),
   });
 }
 

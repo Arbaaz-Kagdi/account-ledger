@@ -36,6 +36,7 @@ describe('Auth, Account Service & SQLite Constraints', () => {
     const accounts = await service.listAccounts(userA.id);
     assert.equal(accounts.length, 1);
     assert.equal(accounts[0].name, 'Main Account');
+    assert.equal(accounts[0].currency, 'USD');
     assert.equal(accounts[0].balance, 0);
 
     const history = await service.getTransactions(userA.id, accounts[0].id);
@@ -59,7 +60,8 @@ describe('Auth, Account Service & SQLite Constraints', () => {
   });
 
   it('supports multiple accounts per user and isolates them from other users', async () => {
-    const savings = await service.createAccount(userA.id, 'Savings');
+    const savings = await service.createAccount(userA.id, 'Savings', 'EUR');
+    assert.equal(savings.currency, 'EUR');
     const aliceAccounts = await service.listAccounts(userA.id);
     assert.equal(aliceAccounts.length, 2);
 
@@ -140,6 +142,7 @@ describe('Auth, Account Service & SQLite Constraints', () => {
     try {
       const info = await migrated.execute('PRAGMA table_info(accounts)');
       assert.ok(info.rows.some((r) => String(r.name) === 'user_pk'));
+      assert.ok(info.rows.some((r) => String(r.name) === 'currency'));
     } finally {
       migrated.close();
       for (const ext of ['', '-wal', '-shm']) {
@@ -215,10 +218,12 @@ describe('Express API Authentication & Ledger Endpoints', () => {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ name: 'Savings' }),
+      body: JSON.stringify({ name: 'Savings', currency: 'GBP' }),
     });
     assert.equal(createRes.status, 201);
-    const secondId = (await createRes.json()).account.id;
+    const createdAccount = (await createRes.json()).account;
+    const secondId = createdAccount.id;
+    assert.equal(createdAccount.currency, 'GBP');
     assert.notEqual(secondId, accountId);
 
     const debitRes = await fetch(`${baseUrl}/api/accounts/${accountId}/debit`, {

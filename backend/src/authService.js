@@ -78,8 +78,8 @@ export function createAuthService(db) {
       const user = mapUser(userRes.rows[0]);
 
       await tx.execute({
-        sql: 'INSERT INTO accounts (user_pk, name, balance_cents) VALUES (?, ?, 0)',
-        args: [user.id, 'Main Account'],
+        sql: 'INSERT INTO accounts (user_pk, name, currency, balance_cents) VALUES (?, ?, ?, 0)',
+        args: [user.id, 'Main Account', 'USD'],
       });
 
       const token = await createSession(tx, user.id);

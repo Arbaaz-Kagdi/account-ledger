@@ -258,6 +258,11 @@ select {
   min-width: 190px;
 }
 
+.inline-form select {
+  min-width: 110px;
+  width: auto;
+}
+
 .balance-card {
   display: flex;
   justify-content: space-between;
@@ -586,6 +591,7 @@ tbody tr:hover {
   }
 
   .inline-form input,
+  .inline-form select,
   .inline-form button,
   .modal-actions button,
   .balance-actions button,

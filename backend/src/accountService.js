@@ -44,12 +44,21 @@ function formatCents(cents) {
   return Number((cents / 100).toFixed(2));
 }
 
+function normalizeCurrency(rawCurrency) {
+  const currency = typeof rawCurrency === 'string' ? rawCurrency.trim().toUpperCase() : '';
+  if (!/^[A-Z]{3}$/.test(currency)) {
+    throw new AppError('Currency must be a valid 3-letter ISO 4217 code.', 400);
+  }
+  return currency;
+}
+
 function mapAccount(row) {
   const balanceCents = Number(row.balance_cents);
   return {
     id: Number(row.id),
     userId: Number(row.user_pk),
     name: String(row.name),
+    currency: String(row.currency || 'USD').toUpperCase(),
     balanceCents,
     balance: formatCents(balanceCents),
     createdAt: String(row.created_at),
@@ -101,15 +110,16 @@ export function createAccountService(db) {
   async function listAccounts(rawUserPk) {
     const userPk = parsePositiveId(rawUserPk, 'user id');
     const res = await db.execute({
-      sql: 'SELECT id, user_pk, name, balance_cents, created_at FROM accounts WHERE user_pk = ? ORDER BY id ASC',
+      sql: 'SELECT id, user_pk, name, currency, balance_cents, created_at FROM accounts WHERE user_pk = ? ORDER BY id ASC',
       args: [userPk],
     });
     return res.rows.map(mapAccount);
   }
 
-  async function createAccount(rawUserPk, rawName) {
+  async function createAccount(rawUserPk, rawName, rawCurrency = 'USD') {
     const userPk = parsePositiveId(rawUserPk, 'user id');
     const name = typeof rawName === 'string' ? rawName.trim() : '';
+    const currency = normalizeCurrency(rawCurrency);
     if (!name) {
       throw new AppError('Account name is required.', 400);
     }
@@ -117,8 +127,8 @@ export function createAccountService(db) {
       throw new AppError('Account name must be 80 characters or fewer.', 400);
     }
     const res = await db.execute({
-      sql: 'INSERT INTO accounts (user_pk, name, balance_cents) VALUES (?, ?, 0) RETURNING id, user_pk, name, balance_cents, created_at',
-      args: [userPk, name],
+      sql: 'INSERT INTO accounts (user_pk, name, currency, balance_cents) VALUES (?, ?, ?, 0) RETURNING id, user_pk, name, currency, balance_cents, created_at',
+      args: [userPk, name, currency],
     });
     return mapAccount(res.rows[0]);
   }
@@ -127,7 +137,7 @@ export function createAccountService(db) {
     const userPk = parsePositiveId(rawUserPk, 'user id');
     const accountId = parsePositiveId(rawAccountId, 'account id');
     const res = await db.execute({
-      sql: 'SELECT id, user_pk, name, balance_cents, created_at FROM accounts WHERE id = ? AND user_pk = ?',
+      sql: 'SELECT id, user_pk, name, currency, balance_cents, created_at FROM accounts WHERE id = ? AND user_pk = ?',
       args: [accountId, userPk],
     });
     if (res.rows.length === 0) {
@@ -174,11 +184,11 @@ export function createAccountService(db) {
       const updateRes =
         type === 'credit'
           ? await tx.execute({
-              sql: 'UPDATE accounts SET balance_cents = balance_cents + ? WHERE id = ? AND user_pk = ? RETURNING id, user_pk, name, balance_cents, created_at',
+              sql: 'UPDATE accounts SET balance_cents = balance_cents + ? WHERE id = ? AND user_pk = ? RETURNING id, user_pk, name, currency, balance_cents, created_at',
               args: [amountCents, accountId, userPk],
             })
           : await tx.execute({
-              sql: 'UPDATE accounts SET balance_cents = balance_cents - ? WHERE id = ? AND user_pk = ? AND balance_cents >= ? RETURNING id, user_pk, name, balance_cents, created_at',
+              sql: 'UPDATE accounts SET balance_cents = balance_cents - ? WHERE id = ? AND user_pk = ? AND balance_cents >= ? RETURNING id, user_pk, name, currency, balance_cents, created_at',
               args: [amountCents, accountId, userPk, amountCents],
             });
 

@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -21,7 +23,7 @@ function resolveDbConfig(dbPathArg) {
 
   if (target === ':memory:') {
     return {
-      url: ':memory:',
+      url: pathToFileURL(path.join(os.tmpdir(), `ledger-test-${randomUUID()}.sqlite`)).href,
       storageMode: 'memory',
     };
   }
@@ -63,6 +65,12 @@ async function ensureAccountsUserColumn(client) {
   if (!hasUserPk) {
     await client.execute(
       'ALTER TABLE accounts ADD COLUMN user_pk INTEGER REFERENCES users(id) ON DELETE CASCADE'
+    );
+  }
+  const hasCurrency = tableInfo.rows.some((col) => String(col.name) === 'currency');
+  if (!hasCurrency) {
+    await client.execute(
+      "ALTER TABLE accounts ADD COLUMN currency TEXT NOT NULL DEFAULT 'USD'"
     );
   }
   await client.execute(

@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_pk INTEGER REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'USD',
   balance_cents INTEGER NOT NULL DEFAULT 0 CHECK (balance_cents >= 0),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

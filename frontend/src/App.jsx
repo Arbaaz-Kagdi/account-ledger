@@ -16,12 +16,17 @@ import {
   registerUser,
   setStoredToken,
 } from './api.js';
+import { CURRENCY_CODES } from './currencies.js';
 
-function formatCurrency(amount) {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(amount ?? 0);
+function formatCurrency(amount, currency = 'USD') {
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currency || 'USD',
+    }).format(amount ?? 0);
+  } catch {
+    return `${currency || 'USD'} ${(amount ?? 0).toFixed(2)}`;
+  }
 }
 
 function formatDate(isoString) {
@@ -298,6 +303,7 @@ export default function App() {
   const [debitDescription, setDebitDescription] = useState('');
 
   const [newAccountName, setNewAccountName] = useState('');
+  const [newAccountCurrency, setNewAccountCurrency] = useState('USD');
   const [holdingDeleteAccount, setHoldingDeleteAccount] = useState(false);
   const [showDeleteUserModal, setShowDeleteUserModal] = useState(false);
   const deleteAccountHoldTimer = useRef(null);
@@ -314,6 +320,7 @@ export default function App() {
     setDebitAmount('');
     setDebitDescription('');
     setNewAccountName('');
+    setNewAccountCurrency('USD');
     setHoldingDeleteAccount(false);
     setShowDeleteUserModal(false);
     if (deleteAccountHoldTimer.current) {
@@ -437,12 +444,13 @@ export default function App() {
     setError('');
     setNotice('');
     try {
-      const { account: created } = await createAccount(newAccountName.trim());
+      const { account: created } = await createAccount(newAccountName.trim(), newAccountCurrency);
       const { accounts: list } = await fetchAccounts();
       setAccounts(list);
       setSelectedAccountId(created.id);
       await loadAccountDetails(created.id);
       setNewAccountName('');
+      setNewAccountCurrency('USD');
       setNotice(`Created account "${created.name}".`);
     } catch (err) {
       handleApiError(err);
@@ -464,7 +472,7 @@ export default function App() {
       await loadAccountDetails(selectedAccountId);
       setCreditAmount('');
       setCreditDescription('');
-      setNotice(`Credited ${formatCurrency(res.transaction.amount)}.`);
+      setNotice(`Credited ${formatCurrency(res.transaction.amount, res.account.currency)}.`);
     } catch (err) {
       handleApiError(err);
     } finally {
@@ -485,7 +493,7 @@ export default function App() {
       await loadAccountDetails(selectedAccountId);
       setDebitAmount('');
       setDebitDescription('');
-      setNotice(`Debited ${formatCurrency(res.transaction.amount)}.`);
+      setNotice(`Debited ${formatCurrency(res.transaction.amount, res.account.currency)}.`);
     } catch (err) {
       handleApiError(err);
     } finally {
@@ -627,7 +635,7 @@ export default function App() {
           >
             {accounts.map((acc) => (
               <option key={acc.id} value={acc.id}>
-                {acc.name}
+                {acc.name} ({acc.currency || 'USD'})
               </option>
             ))}
           </select>
@@ -645,6 +653,20 @@ export default function App() {
             onChange={(e) => setNewAccountName(e.target.value)}
             disabled={submitting}
           />
+          <label htmlFor="new-account-currency" className="sr-only">
+            Account currency
+          </label>
+          <select
+            id="new-account-currency"
+            value={newAccountCurrency}
+            onChange={(e) => setNewAccountCurrency(e.target.value)}
+            disabled={submitting}
+            aria-label="Account currency"
+          >
+            {CURRENCY_CODES.map((code) => (
+              <option key={code} value={code}>{code}</option>
+            ))}
+          </select>
           <button type="submit" className="btn-secondary" disabled={submitting}>
             Add Account
           </button>
@@ -655,7 +677,9 @@ export default function App() {
         <div>
           <span className="label">Current Balance</span>
           <div className="balance-value" data-testid="account-balance">
-            {loading ? 'Loading...' : formatCurrency(account?.balance ?? 0)}
+            {loading
+              ? 'Loading...'
+              : formatCurrency(account?.balance ?? 0, account?.currency)}
           </div>
           {account ? (
             <div className="muted">Account: {account.name}</div>
@@ -698,7 +722,7 @@ export default function App() {
         <form className="card" onSubmit={handleCredit}>
           <h2>Credit Account</h2>
           <div className="field">
-            <label htmlFor="credit-amount">Amount ($)</label>
+            <label htmlFor="credit-amount">Amount ({account?.currency || 'USD'})</label>
             <input
               id="credit-amount"
               type="number"
@@ -730,7 +754,7 @@ export default function App() {
         <form className="card" onSubmit={handleDebit}>
           <h2>Debit Account</h2>
           <div className="field">
-            <label htmlFor="debit-amount">Amount ($)</label>
+            <label htmlFor="debit-amount">Amount ({account?.currency || 'USD'})</label>
             <input
               id="debit-amount"
               type="number"
@@ -788,9 +812,9 @@ export default function App() {
                     <td>{tx.description || '-'}</td>
                     <td className={`num amount-${tx.type}`}>
                       {tx.type === 'credit' ? '+' : '-'}
-                      {formatCurrency(tx.amount)}
+                      {formatCurrency(tx.amount, account?.currency)}
                     </td>
-                    <td className="num">{formatCurrency(tx.balanceAfter)}</td>
+                    <td className="num">{formatCurrency(tx.balanceAfter, account?.currency)}</td>
                   </tr>
                 ))}
               </tbody>
